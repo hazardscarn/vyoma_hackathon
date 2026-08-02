@@ -1,0 +1,31 @@
+# torch and torchao are deliberately NOT listed here -- they need a platform-specific build
+# regardless of what version is pinned (on Jetson Orin Nano, that means NVIDIA's own
+# JetPack-provided PyTorch wheel, not a plain PyPI install; this project's own dev machine
+# needed a Blackwell/CUDA-13.0-specific build for the same reason). Install the correct
+# build for your target device first:
+#   - Jetson (JetPack): https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform/
+#   - Anything else: https://pytorch.org/get-started/locally/
+#   - torchao: https://github.com/pytorch/ao#installation
+# Functional minimums verified against this project's results: torch>=2.10, torchao>=0.17.0
+# (older torchao releases used a different Int4WeightOnlyConfig API -- e.g. no
+# int4_packing_format argument -- and won't work with model_loader.py as written).
+
+# Pinned exactly, not a minimum -- parler_tts's own generation code breaks on
+# transformers>=5.x (confirmed directly, see TECHNICAL_REPORT.md section 5.6). This is a
+# correctness requirement, independent of platform/Python version.
+transformers==4.46.1
+parler_tts @ git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68
+
+# Loose minimums below -- verified together on Python 3.12 (this project's dev machine),
+# not pinned exactly so pip can resolve compatible wheels on other Python versions/platforms
+# (e.g. Jetson's JetPack-provided Python 3.10) instead of failing to find an exact match.
+huggingface_hub>=0.30
+numpy>=1.24
+soundfile>=0.12        # needed for output="file" / synthesize_to_file()
+python-dotenv>=1.0      # only used by example_usage.py, to load hf_token from a .env file
+
+# needed for output="play" / play() (TTSInferencer.speak()'s default) -- also needs a
+# working PortAudio install and an actual audio device. NOT verified in this project's own
+# dev environment (headless, no audio device available) -- omit this line and always pass
+# output="file" if sounddevice/PortAudio doesn't install cleanly on your target machine.
+sounddevice>=0.4

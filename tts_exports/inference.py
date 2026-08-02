@@ -76,15 +76,30 @@ class TTSInferencer:
         engine = QuantizedParlerTTS()
         engine.load()
         tts = TTSInferencer(engine)
+        tts.speak("Hello world", language="English")                   # plays it (default)
+        tts.speak("नमस्ते दुनिया", language="Hindi", output="file", out_path="out.wav")
         audio, sample_rate = tts.synthesize("Hello world", language="English")
-        tts.synthesize_to_file("नमस्ते दुनिया", "out.wav", language="Hindi")
-        tts.play("Hello world", language="English")                    # direct playback
         for chunk, sr in tts.synthesize_stream("Hello world", language="English"):
             ...                                                        # feed a queue/socket
     """
 
     def __init__(self, engine):
         self.engine = engine
+
+    def speak(self, text, description=None, speaker=None, language=None, gender=None,
+              max_new_tokens=DEFAULT_MAX_NEW_TOKENS, output="play", out_path=None, blocking=True):
+        """One call, pick where the audio goes: output="play" (default) plays it directly
+        through the system's audio output (needs the optional `sounddevice` package);
+        output="file" writes it to out_path= instead. synthesize()/synthesize_to_file()/
+        play()/synthesize_stream() remain available directly if you want a specific one
+        without the output= indirection."""
+        if output == "play":
+            return self.play(text, description, speaker, language, gender, max_new_tokens, blocking)
+        if output == "file":
+            if not out_path:
+                raise ValueError('output="file" requires out_path=...')
+            return self.synthesize_to_file(text, out_path, description, speaker, language, gender, max_new_tokens)
+        raise ValueError(f"Unknown output={output!r}, expected 'play' or 'file'")
 
     def synthesize(self, text, description=None, speaker=None, language=None, gender=None,
                     max_new_tokens=DEFAULT_MAX_NEW_TOKENS):

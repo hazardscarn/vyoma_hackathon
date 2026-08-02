@@ -10,6 +10,7 @@ Developed by David Babu.
 
 - **[`TECHNICAL_REPORT.md`](TECHNICAL_REPORT.md)** — full methodology and results: base model architecture, every quantization method tried (bitsandbytes, HQQ, TorchAO, AWQ — hand-implemented after every off-the-shelf AWQ/GPTQ library failed to integrate with this architecture), the evaluation harness, and complete per-language results.
 - **[`tts_exports/`](tts_exports/)** — a minimal, ready-to-use inference module. Load the quantized model, give it text, get audio back.
+  - **[`example_notebook.ipynb`](tts_exports/example_notebook.ipynb)** — interactive walkthrough with inline audio players (view it directly on GitHub to hear the pre-rendered outputs without running anything, or run it yourself with `jupyter notebook`).
 - **[`sample_audio/`](sample_audio/)** — example generations, 2 per language across all 23 languages, with a manifest of the spoken text and per-example word error rate.
 
 Checkpoint weights (~820MB) are hosted on Hugging Face Hub, not in this repo: [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — `tts_exports` downloads and caches them automatically.
@@ -17,8 +18,16 @@ Checkpoint weights (~820MB) are hosted on Hugging Face Hub, not in this repo: [h
 ## Quick start
 
 ```bash
-pip install torch torchao "transformers==4.46.1" parler-tts huggingface_hub soundfile python-dotenv
+pip install -r tts_exports/requirements.txt
 ```
+
+`requirements.txt` is written to be portable across platforms and Python versions (verified importable under Python 3.10, e.g. Jetson's JetPack-provided interpreter, not just this project's dev-machine Python 3.12) rather than pinned to one machine:
+- `torch`/`torchao` are deliberately **not** listed — they need a platform-specific build regardless of any version pinned here (Jetson needs NVIDIA's own JetPack-provided wheel, not a plain PyPI install). See the comments at the top of `requirements.txt` for install links and the functional minimum versions this was verified against (`torch>=2.10`, `torchao>=0.17.0`).
+- `transformers==4.46.1` is pinned **exactly**, not a range — this one is a correctness requirement independent of platform: `parler_tts`'s own generation code breaks under newer major versions (see TECHNICAL_REPORT.md §5.6).
+- Everything else uses loose minimum-version bounds so pip can resolve whatever wheel is actually available for your platform.
+- `sounddevice` (needed only for direct audio playback via `play()`/`speak()`'s default) wasn't verified in this project's own headless dev environment — omit it and always use `output="file"`, or use `example_notebook.ipynb`'s inline audio players instead, if it doesn't install cleanly on your target machine.
+
+To run the notebook, additionally: `pip install jupyter`.
 
 ```python
 from tts_exports import QuantizedParlerTTS, TTSInferencer
@@ -27,11 +36,12 @@ engine = QuantizedParlerTTS()
 engine.load()
 
 tts = TTSInferencer(engine)
-audio, sample_rate = tts.synthesize("Hello world", language="English")
-tts.synthesize_to_file("नमस्ते दुनिया", "out.wav", language="Hindi")
-tts.synthesize_to_file("Bonjour", "out_female.wav", language="Hindi", gender="female")
+tts.speak("Hello world", language="English")                                        # plays it (default), needs `pip install sounddevice`
+tts.speak("नमस्ते दुनिया", language="Hindi", output="file", out_path="out.wav")        # or write to a file instead
+tts.speak("Bonjour", language="Hindi", gender="female", output="file", out_path="out_female.wav")
 
-tts.play("Hello world", language="English")  # direct playback, needs `pip install sounddevice`
+# lower-level methods are also available directly if you don't want the speak() indirection:
+audio, sample_rate = tts.synthesize("Hello world", language="English")
 for chunk, sr in tts.synthesize_stream("Hello world", language="English"):
     ...  # feed a queue/socket/player instead of writing a file
 
