@@ -22,7 +22,6 @@ parler_tts @ git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec8
 huggingface_hub>=0.30
 numpy>=1.24
 soundfile>=0.12        # needed for output="file" / synthesize_to_file()
-python-dotenv>=1.0      # only used by example_usage.py, to load hf_token from a .env file
 
 # needed for output="play" / play() (TTSInferencer.speak()'s default) -- also needs a
 # working PortAudio install and an actual audio device. NOT verified in this project's own

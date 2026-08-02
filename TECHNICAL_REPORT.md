@@ -227,7 +227,7 @@ Six of 23 languages improve over baseline under AWQ+TorchAO packing, plausibly n
 
 ## 9. Inference Module
 
-A minimal, self-contained inference module ships alongside this report in `tts_exports/`. The checkpoint weights (~820MB, too large for a plain GitHub file) are hosted separately on Hugging Face Hub at [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) and downloaded automatically (and cached) on first use:
+A minimal, self-contained inference module ships alongside this report in `tts_exports/`. The checkpoint weights (~820MB, too large for a plain GitHub file) are hosted separately on Hugging Face Hub at [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — a **public, non-gated** repo — and downloaded automatically (and cached) on first use. No Hugging Face token or account is needed: the model architecture is built from this checkpoint's own saved `config.json`, not by fetching it from the original (gated) `ai4bharat/indic-parler-tts` repo, which this module never contacts at all (verified: 0 missing/0 unexpected state-dict keys on reload, and real, non-degenerate audio generated end-to-end with no token supplied).
 
 ```python
 from tts_exports import QuantizedParlerTTS, TTSInferencer
