@@ -78,6 +78,9 @@ class TTSInferencer:
         tts = TTSInferencer(engine)
         audio, sample_rate = tts.synthesize("Hello world", language="English")
         tts.synthesize_to_file("नमस्ते दुनिया", "out.wav", language="Hindi")
+        tts.play("Hello world", language="English")                    # direct playback
+        for chunk, sr in tts.synthesize_stream("Hello world", language="English"):
+            ...                                                        # feed a queue/socket
     """
 
     def __init__(self, engine):
@@ -121,3 +124,43 @@ class TTSInferencer:
         audio, sample_rate = self.synthesize(text, description, speaker, language, gender, max_new_tokens)
         sf.write(out_path, audio, sample_rate)
         return out_path
+
+    def synthesize_stream(self, text, description=None, speaker=None, language=None, gender=None,
+                           max_new_tokens=DEFAULT_MAX_NEW_TOKENS, chunk_seconds=0.5):
+        """Generates audio, then yields it as (chunk: np.ndarray[float32], sample_rate: int)
+        pieces of ~chunk_seconds each, for feeding to a websocket/audio queue/player without
+        writing a file first.
+
+        Important: this does NOT reduce time-to-first-audio. `model.generate()` produces the
+        complete waveform in one internal pass (the DAC codec needs the full predicted
+        codebook sequence to decode cleanly) -- there is no partial output until generation
+        finishes. This just reshapes the complete result into a streaming-shaped interface
+        for the caller; true incremental (token-level) streaming would need decoding the DAC
+        codec in chunks during generation, which hasn't been verified to produce artifact-free
+        audio at chunk boundaries and is a bigger undertaking than this.
+        """
+        audio, sample_rate = self.synthesize(text, description, speaker, language, gender, max_new_tokens)
+        chunk_size = max(1, int(chunk_seconds * sample_rate))
+        for start in range(0, len(audio), chunk_size):
+            yield audio[start:start + chunk_size], sample_rate
+
+    def play(self, text, description=None, speaker=None, language=None, gender=None,
+             max_new_tokens=DEFAULT_MAX_NEW_TOKENS, blocking=True):
+        """Generates audio and plays it directly through the system's audio output --
+        no file involved. Requires `sounddevice` (and a working PortAudio/sound device),
+        which is NOT a hard dependency of this package since headless/embedded deployments
+        (e.g. a Jetson with no sound card attached) typically won't have one -- install with
+        `pip install sounddevice` if you want this on a machine that can actually play audio."""
+        try:
+            import sounddevice as sd
+        except (ImportError, OSError) as e:
+            raise RuntimeError(
+                "play() needs the optional `sounddevice` package (and a working audio "
+                "device/PortAudio install) -- pip install sounddevice. Use synthesize() or "
+                "synthesize_to_file() instead if this machine has no audio output."
+            ) from e
+
+        audio, sample_rate = self.synthesize(text, description, speaker, language, gender, max_new_tokens)
+        sd.play(audio, sample_rate)
+        if blocking:
+            sd.wait()

@@ -12,6 +12,19 @@ the identical config, then `load_state_dict()` onto that structure. Loading the 
 directly into a plain (unquantized) model fails.
 
 See TECHNICAL_REPORT.md in this repo for the full quantization methodology and results.
+
+**No-internet / offline deployment**: `huggingface_hub` itself isn't really avoidable here --
+`transformers`/`parler_tts` depend on it internally for local cache management even when
+loading purely local files -- but *network calls at runtime* are avoidable. Two ways:
+1. Run once with internet available to populate the local HF cache (or pre-copy a populated
+   cache / this checkpoint's files onto the target device some other way), then set the
+   environment variable `HF_HUB_OFFLINE=1` before running again -- every `from_pretrained`/
+   `snapshot_download` call below will then use only the local cache and never touch the
+   network, raising a clear error instead of hanging if something isn't cached.
+2. Pass `checkpoint_dir=` (a local directory containing state_dict.pt, the tokenizers, etc.)
+   to skip the Hugging Face Hub download entirely, and pass a local directory as
+   `base_model_id=` instead of the Hub repo ID -- `from_pretrained` already loads from a local
+   path transparently, no code change needed for that half.
 """
 import os
 
@@ -49,8 +62,9 @@ class QuantizedParlerTTS:
     """
 
     def __init__(self, checkpoint_repo_id=CHECKPOINT_REPO_ID, base_model_id=BASE_MODEL_ID,
-                 device=None, hf_token=None, hf_cache_dir=None):
+                 checkpoint_dir=None, device=None, hf_token=None, hf_cache_dir=None):
         self.checkpoint_repo_id = checkpoint_repo_id
+        self.checkpoint_dir = checkpoint_dir  # local path override -- skips snapshot_download if set
         self.base_model_id = base_model_id
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.hf_token = hf_token or os.environ.get("hf_token")
@@ -66,12 +80,16 @@ class QuantizedParlerTTS:
         return self.model is not None
 
     def load(self):
-        """Download the checkpoint (cached after the first call), rebuild the quantized
-        structure, and load the checkpoint's weights onto it. No-op if already loaded."""
+        """Rebuild the quantized structure and load the checkpoint's weights onto it.
+        No-op if already loaded. Downloads the checkpoint from Hugging Face Hub (cached
+        after the first call) unless `checkpoint_dir=` was passed to __init__, in which case
+        that local directory is used directly and the Hub is never contacted for it."""
         if self.is_loaded:
             return
 
-        checkpoint_dir = snapshot_download(repo_id=self.checkpoint_repo_id, token=self.hf_token)
+        checkpoint_dir = self.checkpoint_dir or snapshot_download(
+            repo_id=self.checkpoint_repo_id, token=self.hf_token
+        )
 
         model = ParlerTTSForConditionalGeneration.from_pretrained(
             self.base_model_id, token=self.hf_token, torch_dtype=torch.bfloat16
