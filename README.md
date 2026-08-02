@@ -13,7 +13,7 @@ Developed by David Babu.
   - **[`example_notebook.ipynb`](tts_exports/example_notebook.ipynb)** — interactive walkthrough with inline audio players (view it directly on GitHub to hear the pre-rendered outputs without running anything, or run it yourself with `jupyter notebook`).
 - **[`sample_audio/`](sample_audio/)** — example generations, 2 per language across all 23 languages, with a manifest of the spoken text and per-example word error rate.
 
-Checkpoint weights (~820MB) are hosted on Hugging Face Hub, not in this repo: [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — `tts_exports` downloads and caches them automatically.
+Checkpoint weights (~820MB) are hosted on Hugging Face Hub, not in this repo: [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — a **public, non-gated** repo, so no Hugging Face account or token is needed. `tts_exports` downloads and caches it automatically. (The original `ai4bharat/indic-parler-tts` repo is gated, but this module never touches it — the architecture is built from our own checkpoint's own config instead of the original repo's, so there's nothing to authenticate for. See `tts_exports/model_loader.py`'s module docstring for why that's possible.)
 
 ## Quick start
 
@@ -48,8 +48,6 @@ for chunk, sr in tts.synthesize_stream("Hello world", language="English"):
 engine.unload()
 ```
 
-`ai4bharat/indic-parler-tts` is a gated Hugging Face repo — set an `hf_token` environment variable (or a `.env` file with `hf_token=...`) to a token that's accepted its terms.
-
 **Note on `synthesize_stream`**: it does not reduce time-to-first-audio — `model.generate()` produces the complete waveform internally in one pass (the DAC codec needs the full predicted token sequence to decode cleanly), so generation still finishes before any chunk is yielded. It just reshapes the result into a streaming-shaped interface for feeding to a websocket, audio queue, etc.
 
 ### Running with no internet access
@@ -57,6 +55,6 @@ engine.unload()
 `huggingface_hub` itself isn't avoidable (`transformers`/`parler_tts` depend on it internally even for purely local loading), but network calls at runtime are. Two ways to run fully offline:
 
 1. Run once with internet available (which populates the local Hugging Face cache), then set `HF_HUB_OFFLINE=1` before running again — every load will use only the local cache and fail with a clear error instead of hanging if something isn't cached, rather than trying the network.
-2. Download [the checkpoint](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) and the [base model](https://huggingface.co/ai4bharat/indic-parler-tts) to local directories some other way (e.g. copy them onto the target device), then pass `checkpoint_dir="/path/to/checkpoint"` and `base_model_id="/path/to/base/model"` to `QuantizedParlerTTS()` — this skips the Hugging Face Hub entirely.
+2. Download [the checkpoint repo](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) to a local directory some other way (e.g. `huggingface-cli download hazardscarn10/indic-parler-tts-awq-int4 --local-dir ./checkpoint` on a machine with internet, then copy that directory onto the target device), then pass `checkpoint_dir="/path/to/checkpoint"` to `QuantizedParlerTTS()` — this skips the Hugging Face Hub entirely. Nothing from `ai4bharat/indic-parler-tts` is ever needed, online or offline.
 
 See `tts_exports/example_usage.py` for a complete runnable example.

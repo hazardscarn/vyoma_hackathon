@@ -1,18 +1,14 @@
 """Minimal usage example / smoke test for the QuantizedParlerTTS inference module.
 
 Install dependencies from requirements.txt first (see that file's own notes on the
-torch/torchao platform-specific wheels). `ai4bharat/indic-parler-tts` is a gated Hugging Face
-repo -- set an `hf_token` environment variable (or a .env file with `hf_token=...`) with a
-token that's accepted its terms.
+torch/torchao platform-specific wheels). No Hugging Face token or account needed -- the
+checkpoint repo (hazardscarn10/indic-parler-tts-awq-int4) is public, and the architecture is
+built from that same checkpoint's own config, so the gated `ai4bharat/indic-parler-tts` repo
+is never touched (see model_loader.py's module docstring for why that's possible).
 
 Run from the repo root with a suitable venv active:
     python3 -m tts_exports.example_usage
 """
-from pathlib import Path
-from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).parent.parent / ".env")
-
 from tts_exports import QuantizedParlerTTS, TTSInferencer
 
 if __name__ == "__main__":
