@@ -13,7 +13,9 @@ Developed by David Babu.
   - **[`example_notebook.ipynb`](tts_exports/example_notebook.ipynb)** — interactive walkthrough with inline audio players (view it directly on GitHub to hear the pre-rendered outputs without running anything, or run it yourself with `jupyter notebook`).
 - **[`sample_audio/`](sample_audio/)** — example generations, 2 per language across all 23 languages, with a manifest of the spoken text and per-example word error rate.
 
-Checkpoint weights (~820MB) are hosted on Hugging Face Hub, not in this repo: [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — a **public, non-gated** repo, so no Hugging Face account or token is needed. `tts_exports` downloads and caches it automatically. (The original `ai4bharat/indic-parler-tts` repo is gated, but this module never touches it — the architecture is built from our own checkpoint's own config instead of the original repo's, so there's nothing to authenticate for. See `tts_exports/model_loader.py`'s module docstring for why that's possible.)
+Checkpoint weights (~820MB) are hosted on Hugging Face Hub, not in this repo: [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — a **public, non-gated** repo, no token needed for that part. `tts_exports` downloads and caches it automatically.
+
+You do still need a Hugging Face token with access to the original (gated) `ai4bharat/indic-parler-tts` repo, though: the pre-quantization model structure must be built from that base model's real pretrained weights before the checkpoint is loaded on top of it. Set the `hf_token` environment variable, or pass `hf_token=` directly to `QuantizedParlerTTS()`. An earlier version of this module tried to skip this by building the structure from config alone (no token needed at all) — that looked correct (a clean `load_state_dict` key match) but was silently broken on some real-world inputs; see `tts_exports/model_loader.py`'s module docstring for the full incident writeup.
 
 ## Quick start
 
@@ -30,6 +32,9 @@ pip install -r tts_exports/requirements.txt
 To run the notebook, additionally: `pip install jupyter`.
 
 ```python
+import os
+os.environ["hf_token"] = "hf_..."  # needs access to the gated ai4bharat/indic-parler-tts repo
+
 from tts_exports import QuantizedParlerTTS, TTSInferencer
 
 engine = QuantizedParlerTTS()
@@ -54,7 +59,7 @@ engine.unload()
 
 `huggingface_hub` itself isn't avoidable (`transformers`/`parler_tts` depend on it internally even for purely local loading), but network calls at runtime are. Two ways to run fully offline:
 
-1. Run once with internet available (which populates the local Hugging Face cache), then set `HF_HUB_OFFLINE=1` before running again — every load will use only the local cache and fail with a clear error instead of hanging if something isn't cached, rather than trying the network.
-2. Download [the checkpoint repo](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) to a local directory some other way (e.g. `huggingface-cli download hazardscarn10/indic-parler-tts-awq-int4 --local-dir ./checkpoint` on a machine with internet, then copy that directory onto the target device), then pass `checkpoint_dir="/path/to/checkpoint"` to `QuantizedParlerTTS()` — this skips the Hugging Face Hub entirely. Nothing from `ai4bharat/indic-parler-tts` is ever needed, online or offline.
+1. Run once with internet available (which populates the local Hugging Face cache, including the gated base repo — your `hf_token` needs access at least for this first run), then set `HF_HUB_OFFLINE=1` before running again — every load will use only the local cache and fail with a clear error instead of hanging if something isn't cached, rather than trying the network.
+2. Download [the checkpoint repo](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) and the base `ai4bharat/indic-parler-tts` repo to local directories some other way (e.g. `huggingface-cli download <repo> --local-dir <dir>` on a machine with internet and token access, then copy both directories onto the target device), then pass `checkpoint_dir="/path/to/checkpoint"` and `base_model_id="/path/to/base_model"` to `QuantizedParlerTTS()` — this skips the Hugging Face Hub entirely, though you still need `hf_token`-level access to have downloaded the base repo in the first place.
 
 See `tts_exports/example_usage.py` for a complete runnable example.
