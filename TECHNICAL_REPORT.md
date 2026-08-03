@@ -69,14 +69,15 @@ Three metrics, measured identically across every method:
 
 Every generation requires a natural-language voice description. An initial small search (n=3 samples/speaker) found that using the model's **officially-documented named speakers** (e.g. "Rohit's voice is clear and natural...") rather than a generic description ("A clear, natural Hindi voice...") roughly halved WER. Given this size effect, a larger, statistically sturdier search (n=8 samples/speaker, random-sampled with a fixed seed, all 17 languages with documented recommended speakers) was run to pick the best speaker per language; 5 of 17 picks changed between the n=3 and n=8 runs, confirming the smaller sample wasn't reliable enough to trust for close calls. English was manually overridden to the automated runner-up ("Mary") over the narrow winner ("Thoma") on the basis of a direct subjective listening comparison — both were near-perfect on WER (<0.03), so listening was the only meaningful tiebreaker left.
 
-### 4.4 Two Methodology Bugs Found via Manual Listening
+### 4.4 Three Methodology Bugs Found via Manual Listening
 
-Both were caught by a human actually listening to generated audio, not by any automated metric — a reminder that WER/VRAM/RTF are proxies, not substitutes for listening:
+All three were caught by a human actually listening to generated audio, not by any automated metric — a reminder that WER/VRAM/RTF are proxies, not substitutes for listening:
 
 1. **Generation length truncation**: `max_new_tokens` defaulted to 400 (~4.55s of audio), silently truncating 358/552 (65%) of eval examples whose reference audio ran longer — every truncated example was scored as if the model omitted words it was never given the chance to generate, inflating WER for reasons unrelated to model quality. Fixed by raising the default to 3000.
 2. **Generic vs. named-speaker descriptions** (§4.3).
+3. **Random-init reload silently breaking tensor-subclass checkpoints** (§9): an attempt to build the pre-quantization model from config alone (skipping the gated base repo download) produced a model that passed `load_state_dict(strict=True)`'s "0 missing, 0 unexpected keys" check but generated 30+ seconds of near-silent audio on certain real-world inputs. Caught only by generating real content and listening to it end-to-end, not by any automated check. Full writeup in §9.
 
-Every result in this report other than the (deliberately unaffected) bitsandbytes and TorchAO-decoder-only rows reflects both fixes.
+Every result in this report other than the (deliberately unaffected) bitsandbytes and TorchAO-decoder-only rows reflects fixes 1 and 2. Fix 3 affects only the `tts_exports` inference module (§9), not any of the quantization/evaluation results in §5–6, since all of those were generated via the proven-correct `from_pretrained`-first reload path throughout.
 
 ## 5. Methods Attempted
 
@@ -227,12 +228,14 @@ Six of 23 languages improve over baseline under AWQ+TorchAO packing, plausibly n
 
 ## 9. Inference Module
 
-A minimal, self-contained inference module ships alongside this report in `tts_exports/`. The checkpoint weights (~820MB, too large for a plain GitHub file) are hosted separately on Hugging Face Hub at [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — a **public, non-gated** repo — and downloaded automatically (and cached) on first use. No Hugging Face token or account is needed: the model architecture is built from this checkpoint's own saved `config.json`, not by fetching it from the original (gated) `ai4bharat/indic-parler-tts` repo, which this module never contacts at all (verified: 0 missing/0 unexpected state-dict keys on reload, and real, non-degenerate audio generated end-to-end with no token supplied).
+A minimal, self-contained inference module ships alongside this report in `tts_exports/`. The checkpoint weights (~820MB, too large for a plain GitHub file) are hosted separately on Hugging Face Hub at [hazardscarn10/indic-parler-tts-awq-int4](https://huggingface.co/hazardscarn10/indic-parler-tts-awq-int4) — a **public, non-gated** repo — and downloaded automatically (and cached) on first use, no token needed for that part. However, a Hugging Face token with access to the gated `ai4bharat/indic-parler-tts` repo is still required (set the `hf_token` environment variable, or pass `hf_token=` directly to `QuantizedParlerTTS`): the pre-quantization model structure must be built by loading that base model's real pretrained weights before `quantize_()` + `load_state_dict()` restore the checkpoint on top of it.
+
+An earlier version of this module tried to avoid that second dependency by building the pre-quantization structure from config alone (`ParlerTTSForConditionalGeneration(config)`, random initialization, no token needed for either repo). `load_state_dict()` still reported "0 missing, 0 unexpected keys" — which looked like a clean, fully verified reload — but the resulting model was **silently broken**: on certain real-world inputs it generated 30+ seconds of near-silent audio that never found a natural stopping point, while the identical checkpoint reloaded the `from_pretrained`-first way produced correct, healthy audio for the same input. This was caught only by generating real content and listening to it, not by any automated check — the "0 missing/0 unexpected keys" state-dict match is necessary but **not sufficient** evidence of a correct reload for models containing custom tensor subclasses (here, TorchAO's `Int4TilePackedTo4dTensor`). Root cause not fully characterized, but confirmed reproducible and isolated specifically to which method builds the pre-quantization structure. This module now always uses the proven-correct `from_pretrained`-first path. See `tts_exports/model_loader.py`'s module docstring for the full incident writeup.
 
 ```python
 from tts_exports import QuantizedParlerTTS, TTSInferencer
 
-engine = QuantizedParlerTTS()   # downloads/caches the checkpoint from HF Hub on first call
+engine = QuantizedParlerTTS()   # downloads/caches checkpoint from HF Hub; needs hf_token for base repo
 engine.load()
 
 tts = TTSInferencer(engine)
