@@ -1,0 +1,20 @@
+# torch is a hard requirement of the base model's own architecture (the preprocessor
+# is a TorchScript module, torch.jit.load'd directly), not a choice made here -- but
+# still needs a platform-specific build, same caveat as the sibling tts_exports:
+#   - Jetson (JetPack): https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform/
+#   - Anything else: https://pytorch.org/get-started/locally/
+# Functional minimum verified against this project's results: torch>=2.10.
+# torchaudio is needed for resampling and should match whatever torch build you install.
+
+onnxruntime>=1.20
+# On this project's own aarch64+CUDA13 dev machine, no onnxruntime-gpu wheel was
+# available (checked directly against PyPI and NVIDIA's own indices) -- CPU-only
+# execution was used throughout, and it's what this checkpoint was validated with
+# (quantization_plan/00-baseline.md, 02-onnx-dynamic-int8.md). On Jetson (JetPack),
+# NVIDIA does publish CUDA/TensorRT-EP onnxruntime-gpu wheels via the Jetson Zoo --
+# install the JetPack-matched one for GPU acceleration; this package works either way,
+# CPU is just the floor, not the ceiling.
+
+huggingface_hub>=0.30
+soundfile>=0.12
+numpy>=1.24
